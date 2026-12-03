@@ -8,6 +8,8 @@ const steam = require('./steam');
 const epic = require('./epic');
 const more = require('./more');
 const custom = require('./custom');
+const emulation = require('./emulation');
+const emuInstall = require('./emu-install');
 const friends = require('./friends');
 const achievements = require('./achievements');
 const demo = require('./demo');
@@ -20,9 +22,17 @@ const { getReleases, details: releaseDetails } = require('./releases');
 // Version « Aperçu » : construite avec `npm run preview`, portable, sans installation.
 // Elle a son propre dossier de données (copie de celles de Hangar) et ne touche pas à l'appli installée.
 const PREVIEW = !!require('../../package.json').hangarPreview;
+// Mode dev (`npm run dev`) : pas d'intro, et Hangar se met à jour tout seul quand un fichier change
+//  - interface (src/renderer) : la fenêtre se recharge ;
+//  - cœur de l'appli (src/main) : Hangar redémarre.
+const DEV = !app.isPackaged && process.argv.includes('--dev');
 
 // Protocole interne pour afficher les images locales (cache Steam, images perso)
 protocol.registerSchemesAsPrivileged([{ scheme: 'libimg', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+
+// Le mode dev a son propre dossier de données (copie de celles de Hangar) : il s'ouvre même si
+// Hangar installé tourne déjà dans la zone de notification, sans toucher à ses données.
+if (DEV) app.setPath('userData', path.join(app.getPath('appData'), 'Hangar Dev'));
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -94,6 +104,7 @@ function watchGameSession(key) {
     s.lastScan = Date.now();
     const g = cache.games.find((x) => x.key === key);
     if (!g) return { running: false, pids: [], sure: false, procs: [] };
+    if (g.source === 'emu') return emulation.gameState(key);
     return gameState(g, cache.games).catch((e) => ({ running: false, pids: [], sure: false, procs: [], err: String(e?.message || e) }));
   };
   s.timer = setInterval(async () => {
@@ -176,6 +187,8 @@ function launchGame(key, action) {
     shell.openExternal('steam://open/downloads');
     return true;
   }
+  // Émulation : l'émulateur trouvé pour la console est lancé avec le jeu
+  if (g.source === 'emu') return action === 'play' ? emulation.launch(g.key) : false;
   if (action === 'play' && g.source === 'custom') return custom.launch(g);
   if (action === 'play' && (g.launchExe || g.appUserModelId || g.source === 'gog')) return more.launch(g);
   const url = action === 'install' ? g.installUrl : g.launchUrl;
@@ -255,10 +268,12 @@ async function loadLibraryNow(onStep) {
     for (const [id, n] of Object.entries(store.db.nameCache)) if (!n) delete store.db.nameCache[id];
     store.db.nameCacheV2 = true;
   }
-  const [s, e, o] = await Promise.all([
+  const [s, e, o, em] = await Promise.all([
     steam.library(settings, store.db.nameCache).then(step('steam')),
     Promise.resolve(epic.library(settings)).then(step('epic')),
-    more.library().catch(() => ({ games: [], status: {} })).then(step('more'))
+    more.library().catch(() => ({ games: [], status: {} })).then(step('more')),
+    // Émulation : jeux des dossiers de ROMs choisis dans les Réglages
+    Promise.resolve().then(() => emulation.library(settings)).catch((err) => { console.error('[emulation]', err); return { games: [], status: {} }; }).then(step('emu'))
   ]);
   // Diagnostic Ubisoft / EA / Xbox : %APPDATA%\Hangar\plateformes.json
   try {
@@ -271,6 +286,7 @@ async function loadLibraryNow(onStep) {
   const others = o.games.filter((g) => !g.installDir || !knownDirs.has(dirKey(g.installDir)));
   // Jeux ajoutés à la main (Roblox, Soulframe…)
   others.push(...custom.library(store.db.customGames));
+  others.push(...em.games);
   // Epic, Ubisoft, EA, Xbox : temps de jeu issu du suivi des processus
   for (const g of [...e.games, ...others]) Object.assign(g, store.epicStats(g.key));
 
@@ -281,7 +297,10 @@ async function loadLibraryNow(onStep) {
     store.recordSnapshot(games);
     step('art')();
     await artwork.enrichSteam(games, s.status.path, store.db.assetCache).catch(() => {});
-    await artwork.enrichByTitle(others, store.db.titleCache, store.db.assetCache).catch(() => {});
+    await artwork.enrichByTitle(others.filter((g) => g.source !== 'emu'), store.db.titleCache, store.db.assetCache).catch(() => {});
+    // Jeux rétro : jaquettes GameTDB / libretro (listes mises en cache)
+    store.db.emuArtCache ??= {};
+    await within(emulation.enrichArt(em.games, store.db.emuArtCache), 10000);
   }
   // Images choisies par l'utilisateur : prioritaires partout
   for (const g of games) {
@@ -309,7 +328,7 @@ async function loadLibraryNow(onStep) {
     }).catch(() => {});
   }
 
-  cache = { games, at: Date.now(), status: { demo: isDemo, steam: s.status, epic: e.status, more: o.status } };
+  cache = { games, at: Date.now(), status: { demo: isDemo, steam: s.status, epic: e.status, more: o.status, emu: em.status } };
   return cache;
 }
 
@@ -334,7 +353,7 @@ function week(isDemo) {
 function createWindow(show = true) {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600, show,
-    backgroundColor: '#0F1115', title: PREVIEW ? tm('Hangar — Aperçu') : 'Hangar', icon: ICON, autoHideMenuBar: true,
+    backgroundColor: '#0F1115', title: DEV ? 'Hangar — Dev' : PREVIEW ? tm('Hangar — Aperçu') : 'Hangar', icon: ICON, autoHideMenuBar: true,
     // Pas de barre de titre Windows : la barre du haut de Hangar en tient lieu (déplacement, boutons de fenêtre)
     titleBarStyle: 'hidden',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
@@ -386,7 +405,7 @@ const MAIN_EN = {
   'Prochaines sorties…': 'Upcoming releases…', 'Tes amis…': 'Your friends…', 'Tes succès…': 'Your achievements…',
   "Préparation de l'interface…": 'Preparing the interface…', 'Prêt !': 'Ready!', 'Ouvrir Hangar': 'Open Hangar', 'Quitter': 'Quit',
   'Choisir une image': 'Choose an image', 'Images': 'Images', 'Choisir le jeu à ajouter': 'Choose the game to add', 'Jeux et raccourcis': 'Games and shortcuts',
-  'Hangar — Aperçu': 'Hangar — Preview'
+  'Hangar — Aperçu': 'Hangar — Preview', 'Choisir un dossier de ROMs': 'Choose a ROM folder', 'Où créer le dossier ROMs ?': 'Where should the ROMs folder be created?', 'Où se trouve {n} ?': 'Where is {n}?'
 };
 const tm = (fr) => (uiLang() === 'en' && MAIN_EN[fr]) || fr;
 
@@ -424,13 +443,27 @@ async function warmup() {
 // Ouverture : écran de chargement → préchargement → fenêtre principale prête → décollage
 async function startWithSplash() {
   createSplash();
+  // « Passer » : Hangar s'ouvre tout de suite, le chargement continue en arrière-plan
+  // (la fenêtre attend la même lecture de la bibliothèque et se remplit dès qu'elle est prête)
+  let done = false;
+  const openNow = () => {
+    if (done) return;
+    done = true;
+    if (!win || win.isDestroyed()) createWindow(true);
+    else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    if (splash && !splash.isDestroyed()) splash.close();
+  };
+  ipcMain.removeAllListeners('splash:skip');
+  ipcMain.once('splash:skip', openNow);
   const t0 = Date.now();
   await warmup();
+  if (done) return;
   splashProgress(92, "Préparation de l'interface…");
   // La fenêtre principale se construit cachée ; elle prévient quand l'accueil et ses images sont affichés
   const ready = new Promise((resolve) => ipcMain.once('app:ready', resolve));
   createWindow(false);
   await within(ready, 8000);
+  if (done) return;
   // Au moins ~1,2 s d'écran de chargement, pour que l'animation ne « clignote » pas
   const wait = 1200 - (Date.now() - t0);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -438,6 +471,8 @@ async function startWithSplash() {
   await new Promise((r) => setTimeout(r, 350));
   // on attend la fin du clip (30 s maximum, au cas où la vidéo resterait bloquée)
   await within(introDone, 30000);
+  if (done) return;
+  done = true;
   if (splash && !splash.isDestroyed()) splash.webContents.send('splash-done');
   await new Promise((r) => setTimeout(r, 650)); // décollage de la fusée
   if (win && !win.isDestroyed()) {
@@ -529,7 +564,7 @@ function registerIpc() {
     store.save();
     return d;
   });
-  ipcMain.handle('running:get', async () => (cache.status.demo ? [] : runningGames(cache.games).catch(() => [])));
+  ipcMain.handle('running:get', async () => (cache.status.demo ? [] : runningGames(cache.games).then((r) => [...r, ...emulation.runningKeys()]).catch(() => emulation.runningKeys())));
   ipcMain.handle('updates:get', () => {
     if (cache.status.demo) return {};
     try { return steam.updateStates(store.settings().steamPath); } catch { return {}; }
@@ -617,11 +652,96 @@ function registerIpc() {
     store.setSettings(clean);
     // nouvelle langue : l'interface se recharge, le menu de la zone de notification aussi
     if (langChanged) {
-      if (tray) { tray.destroy(); tray = null; if (!PREVIEW) createTray(); }
+      if (tray) { tray.destroy(); tray = null; if (!PREVIEW && !DEV) createTray(); }
       setTimeout(() => { if (win && !win.isDestroyed()) win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), { query: { lang: uiLang() } }); }, 150);
     }
     if (typeof patch?.openAtLogin === 'boolean') app.setLoginItemSettings({ openAtLogin: patch.openAtLogin, args: ['--hidden'] });
     return true;
+  });
+  // ---------- Émulation : dossiers de ROMs et émulateurs ----------
+  const emuInfo = () => ({
+    folders: store.settings().romFolders || [],
+    emulators: emulation.emulatorList(store.settings()).map((e) => ({ ...e, installable: emuInstall.installable(e.id), installing: emuBusy.has(e.id) })),
+    status: cache.status.emu || {}
+  });
+  // Installation d'un émulateur (ou d'un cœur RetroArch) depuis Hangar, avec la progression envoyée à l'interface
+  const emuBusy = new Set();
+  const emuSend = (p) => { if (win && !win.isDestroyed()) win.webContents.send('emu-progress', p); };
+  ipcMain.handle('emu:install', async (_e, id) => {
+    id = String(id);
+    if (!emulation.EMULATORS[id] || !emuInstall.installable(id) || emuBusy.has(id)) return { error: 'Installation impossible' };
+    emuBusy.add(id);
+    try {
+      const { exe, version } = await emuInstall.install(id, { baseDir: path.join(app.getPath('userData'), 'emulateurs'), exes: emulation.EMULATORS[id].exes, onProgress: emuSend });
+      store.setSettings({ emuPaths: { ...(store.settings().emuPaths || {}), [id]: exe } });
+      emuBusy.delete(id);
+      emuSend({ id, phase: 'done', percent: 1, text: 'Installé' });
+      return { ok: true, version, info: await emuReload() };
+    } catch (e) {
+      emuBusy.delete(id);
+      console.error('[emu-install]', id, e);
+      emuSend({ id, phase: 'error', percent: null, text: String(e.message || e) });
+      return { error: String(e.message || e) };
+    }
+  });
+  ipcMain.handle('emu:install-core', async (_e, core) => {
+    core = String(core).replace(/[^a-z0-9_]/gi, '');
+    const ra = emulation.emulatorList(store.settings()).find((e) => e.id === 'retroarch')?.path;
+    if (!core || !ra || emuBusy.has('core:' + core)) return { error: 'RetroArch introuvable' };
+    emuBusy.add('core:' + core);
+    try {
+      const tmp = path.join(app.getPath('userData'), 'emulateurs', '_telechargements');
+      fs.mkdirSync(tmp, { recursive: true });
+      emuSend({ id: 'core:' + core, phase: 'download', percent: null, text: 'Téléchargement…' });
+      await emuInstall.installCore(ra, core, tmp, (p) => emuSend({ id: 'core:' + core, phase: 'download', percent: p, text: 'Téléchargement…' }));
+      emuSend({ id: 'core:' + core, phase: 'done', percent: 1, text: 'Installé' });
+      return { ok: true, info: await emuReload() };
+    } catch (e) {
+      emuSend({ id: 'core:' + core, phase: 'error', percent: null, text: String(e.message || e) });
+      return { error: String(e.message || e) };
+    } finally { emuBusy.delete('core:' + core); }
+  });
+  const emuReload = async () => {
+    await loadLibrary(true).catch(() => {});
+    if (win && !win.isDestroyed()) win.webContents.send('library-changed');
+    return emuInfo();
+  };
+  ipcMain.handle('emu:get', () => emuInfo());
+  ipcMain.handle('emu:add-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: tm('Choisir un dossier de ROMs'), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const list = store.settings().romFolders || [];
+    if (!list.some((f) => f.toLowerCase() === r.filePaths[0].toLowerCase())) store.setSettings({ romFolders: [...list, r.filePaths[0]] });
+    return emuReload();
+  });
+  // Crée ROMs\<console> à l'endroit choisi, l'ajoute aux dossiers suivis et l'ouvre dans l'Explorateur
+  ipcMain.handle('emu:create-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: tm('Où créer le dossier ROMs ?'), defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let root;
+    try { root = emulation.createRomFolder(r.filePaths[0]); } catch (e) { return { error: String(e.message || e) }; }
+    const list = store.settings().romFolders || [];
+    if (!list.some((f) => f.toLowerCase() === root.toLowerCase())) store.setSettings({ romFolders: [...list, root] });
+    shell.openPath(root);
+    return { root, info: await emuReload() };
+  });
+  ipcMain.handle('emu:remove-folder', (_e, folder) => {
+    store.setSettings({ romFolders: (store.settings().romFolders || []).filter((f) => f !== String(folder)) });
+    return emuReload();
+  });
+  ipcMain.handle('emu:pick-exe', async (_e, id) => {
+    id = String(id);
+    if (!emulation.EMULATORS[id]) return null;
+    const r = await dialog.showOpenDialog(win, { title: tm('Où se trouve {n} ?').replace('{n}', emulation.EMULATORS[id].name), properties: ['openFile'], filters: [{ name: 'Programme', extensions: ['exe'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    store.setSettings({ emuPaths: { ...(store.settings().emuPaths || {}), [id]: r.filePaths[0] } });
+    return emuReload();
+  });
+  ipcMain.handle('emu:reset-exe', (_e, id) => {
+    const paths = { ...(store.settings().emuPaths || {}) };
+    delete paths[String(id)];
+    store.setSettings({ emuPaths: paths });
+    return emuReload();
   });
   ipcMain.handle('dialog:folder', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
@@ -635,13 +755,23 @@ function migrateFromOldName() {
     const newDir = app.getPath('userData');
     if (fs.existsSync(path.join(newDir, 'library-data.json'))) return;
     // Aperçu : on part des données de Hangar installé ; sinon de l'ancienne « Bibliothèque »
-    const oldDir = [...(PREVIEW ? ['Hangar'] : []), 'Bibliothèque'].map((n) => path.join(app.getPath('appData'), n))
+    const oldDir = [...(PREVIEW || DEV ? ['Hangar'] : []), 'Bibliothèque'].map((n) => path.join(app.getPath('appData'), n))
       .find((d) => fs.existsSync(path.join(d, 'library-data.json')));
     if (!oldDir) return;
     fs.mkdirSync(newDir, { recursive: true });
     fs.copyFileSync(path.join(oldDir, 'library-data.json'), path.join(newDir, 'library-data.json'));
     if (fs.existsSync(path.join(oldDir, 'covers'))) fs.cpSync(path.join(oldDir, 'covers'), path.join(newDir, 'covers'), { recursive: true });
   } catch { /* migration facultative */ }
+}
+
+function devWatch() {
+  let t = null;
+  const soon = (fn) => { clearTimeout(t); t = setTimeout(fn, 200); };
+  fs.watch(path.join(__dirname, '..', 'renderer'), { recursive: true }, () => soon(() => {
+    if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache();
+  }));
+  fs.watch(__dirname, { recursive: true }, () => soon(() => { quitting = true; app.relaunch(); app.exit(0); }));
+  console.log('[dev] Hangar se recharge à chaque modification de src/');
 }
 
 app.on('second-instance', () => { if (win && !splash) { win.show(); win.focus(); } else if (splash) splash.focus(); });
@@ -658,6 +788,12 @@ app.whenReady().then(() => {
   if (!PREVIEW) updater.setup(() => win, () => { quitting = true; });
   ipcMain.handle('app:info', () => ({ preview: PREVIEW, version: app.getVersion() }));
   // Boutons de fenêtre dessinés par Hangar (réduire, agrandir, fermer)
+  // Big Picture (émulation) : plein écran
+  ipcMain.handle('window:fullscreen', (_e, on) => {
+    if (!win || win.isDestroyed()) return false;
+    win.setFullScreen(!!on);
+    return win.isFullScreen();
+  });
   ipcMain.handle('window:action', (_e, action) => {
     if (!win || win.isDestroyed()) return null;
     if (action === 'minimize') win.minimize();
@@ -690,14 +826,16 @@ app.whenReady().then(() => {
     if (fs.existsSync(file)) shell.showItemInFolder(file); else shell.openPath(app.getPath('userData'));
     return true;
   });
-  if (!PREVIEW) createTray();
+  if (!PREVIEW && !DEV) createTray();
   // Ouverture à la main comme au démarrage de Windows : intro, chargement, puis Hangar s'ouvre
-  startWithSplash().catch(() => { if (!win) createWindow(); else win.show(); });
+  if (DEV) { createWindow(); devWatch(); }
+  else startWithSplash().catch(() => { if (!win) createWindow(); else win.show(); });
   // Signal anonyme une fois par jour (compte les utilisateurs actifs ; jamais dans l'aperçu)
   telemetry.start({ store, version: app.getVersion(), disabled: PREVIEW || !app.isPackaged });
   setInterval(() => loadLibrary(true).then(() => { if (win && !win.isDestroyed()) win.webContents.send('library-changed'); }).catch(() => {}), REFRESH_MS);
   watchLibrary();
   startTracker(() => cache.games, (key) => store.addTrackedMinute(key));
+  emulation.startTracking((key) => store.addTrackedMinute(key));
   app.on('activate', () => { if (win) win.show(); });
 });
 

@@ -23,7 +23,6 @@ body { -webkit-app-region: drag; }
 .skip:hover { background: rgba(245,166,50,.22); border-color: rgba(245,166,50,.6); }
 .skip:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .skip:disabled { opacity: 0; pointer-events: none; }
-.novideo .skip { display: none; }
 
 .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 60px; transition: opacity .4s; }
 .rocket { width: 140px; height: 140px; animation: float 2.4s ease-in-out infinite; }

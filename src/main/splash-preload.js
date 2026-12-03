@@ -5,5 +5,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('splash', {
   onProgress: (cb) => ipcRenderer.on('splash-progress', (_e, p) => cb(p)),
   onDone: (cb) => ipcRenderer.on('splash-done', () => cb()),
-  finished: () => ipcRenderer.send('splash:finished')
+  finished: () => ipcRenderer.send('splash:finished'),
+  skip: () => ipcRenderer.send('splash:skip')
 });

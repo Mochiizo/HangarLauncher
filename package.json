@@ -9,6 +9,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
+    "dev": "electron . --dev",
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
     "release": "electron-builder --win nsis --x64 --publish always",
@@ -20,6 +21,9 @@
   },
   "build": {
     "appId": "fr.mathis.hangar",
+    "asarUnpack": [
+      "node_modules/7zip-bin/**"
+    ],
     "productName": "Hangar",
     "files": [
       "src/**/*",
@@ -55,6 +59,7 @@
     }
   },
   "dependencies": {
+    "7zip-bin": "^5.2.0",
     "electron-updater": "^6.8.11"
   },
   "repository": {
