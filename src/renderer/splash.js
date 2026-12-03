@@ -20,13 +20,13 @@ window.splash.onProgress(({ percent, text }) => {
 });
 window.splash.onDone(() => $('#splash').classList.add('launch'));
 
-// Fin du clip (ou clic sur « Passer ») : Hangar s'ouvre dès que le chargement est aussi terminé
+// Fin du clip : Hangar s'ouvre dès que le chargement est aussi terminé.
+// « Passer » (toujours visible, même après le clip) : Hangar s'ouvre tout de suite.
 const video = $('#intro');
 let finished = false;
 function finish() {
   if (finished) return;
   finished = true;
-  $('#skip').disabled = true;
   window.splash.finished();
 }
 function noVideo() {
@@ -38,5 +38,10 @@ video.addEventListener('ended', finish);
 video.addEventListener('error', noVideo);
 // lecture refusée : écran d'origine
 video.play?.().catch(noVideo);
-$('#skip').addEventListener('click', () => { video.pause(); finish(); });
+$('#skip').addEventListener('click', () => {
+  $('#skip').disabled = true;
+  video.pause();
+  finish();
+  window.splash.skip();
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') $('#skip').click(); });

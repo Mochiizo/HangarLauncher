@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const empty = () => ({
-  settings: { steamPath: '', epicPath: '', steamApiKey: '', steamId: '', accent: '#E8B04B', hideWhilePlaying: true },
+  settings: { steamPath: '', epicPath: '', steamApiKey: '', steamId: '', accent: '#E8B04B', hideWhilePlaying: true, romFolders: [], emuPaths: {} },
   snapshots: {},   // { "2026-11-05": { "steam-123": totalMinutes } }
   tracked: {},     // { "2026-11-05": { "epic-Foo": minutes } } (détection de processus)
   daily: {},       // { "2026-11-05": { "steam-123": minutes } } temps Steam joué par jour (gardé sans limite, pour les statistiques)

@@ -2,7 +2,7 @@
 /* global api */
 const $ = (sel) => document.querySelector(sel);
 
-const state = { games: [], status: {}, week: null, updates: {}, running: new Set(), launching: {}, filter: 'all', source: 'all', collection: null, collections: [], sort: 'recent', query: '', selected: null, view: 'home' };
+const state = { games: [], status: {}, week: null, updates: {}, running: new Set(), launching: {}, filter: 'all', source: 'all', collection: null, collections: [], system: 'all', emuSystem: 'all', emuSelected: null, emuInfo: null, emuProgress: {}, sort: 'recent', query: '', selected: null, view: 'home' };
 
 // ---------- Formatage ----------
 const nf = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
@@ -48,7 +48,8 @@ const SOURCES = {
   ea: { name: 'EA', long: 'EA app', chip: 'EA', via: "l'EA app" },
   xbox: { name: 'Xbox', long: 'Xbox', chip: 'XBOX', via: "l'appli Xbox" },
   gog: { name: 'GOG', long: 'GOG Galaxy', chip: 'GOG', via: 'GOG Galaxy' },
-  custom: { name: 'Ajoutés', long: 'Jeux ajoutés', chip: 'PC' }
+  custom: { name: 'Ajoutés', long: 'Jeux ajoutés', chip: 'PC' },
+  emu: { name: 'Émulation', long: 'Émulation', chip: 'RÉTRO' }
 };
 const ICONS = {
   collection: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M19 14v8M15 18h8"/></svg>',
@@ -88,10 +89,12 @@ const byKey = () => new Map(state.games.map((g) => [g.key, g]));
 function visibleGames() {
   const q = state.query.trim().toLocaleLowerCase('fr');
   const inCol = state.collection ? new Set(currentCollection()?.games || []) : null;
-  const list = state.games.filter((g) =>
+  // Les jeux rétro ont leur propre page (Émulation) : ils n'apparaissent pas dans la Bibliothèque
+  const list = state.games.filter((g) => g.source !== 'emu' &&
     (!inCol || inCol.has(g.key)) &&
     (state.filter === 'all' || (state.filter === 'installed' && g.installed) || (state.filter === 'fav' && g.favorite)) &&
     (state.source === 'all' || g.source === state.source) &&
+    (state.source !== 'emu' || state.system === 'all' || g.system === state.system) &&
     (!q || g.title.toLocaleLowerCase('fr').includes(q)));
   const sorters = {
     recent: (a, b) => b.lastPlayed - a.lastPlayed || a.title.localeCompare(b.title, 'fr'),
@@ -100,9 +103,17 @@ function visibleGames() {
   };
   return list.sort(sorters[state.sort]);
 }
-const selectedGame = () => state.games.find((g) => g.key === state.selected) || visibleGames()[0] || state.games[0];
+const selectedGame = () => state.games.find((g) => g.key === state.selected && g.source !== 'emu') || visibleGames()[0] || state.games.find((g) => g.source !== 'emu') || state.games[0];
 
 function select(key) {
+  // jeu rétro : sa fiche est sur la page Émulation
+  if (state.games.find((g) => g.key === key)?.source === 'emu') {
+    state.emuSelected = key;
+    state.emuClassic = false;
+    if (state.view !== 'emu') setView('emu'); else renderEmuView();
+    $('#emuview').scrollTo({ top: 0 });
+    return;
+  }
   const wasHome = state.view !== 'library';
   if (wasHome) setView('library', false);
   if (state.selected === key && !wasHome) return;
@@ -124,7 +135,7 @@ function renderSidebar(list) {
   list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base', numeric: true }));
   pills($('#filters'), [['all', 'Tous'], ['installed', 'Installés'], ['fav', 'Favoris']], state.collection ? null : state.filter, (v) => { state.filter = v; state.collection = null; render(); });
   // Toutes les plateformes sont toujours proposées, même sans jeu (le filtre explique alors pourquoi c'est vide)
-  const present = Object.entries(SOURCES);
+  const present = Object.entries(SOURCES).filter(([id]) => id !== 'emu');
   const srcBox = $('#sources');
   srcBox.hidden = !!state.status.demo;
   if (!srcBox.hidden) pills(srcBox, [['all', 'Toutes plateformes'], ...present.map(([id, s]) => [id, s.name])], state.collection ? null : state.source, (v) => { state.source = v; state.collection = null; render(); });
@@ -145,7 +156,7 @@ function renderSidebar(list) {
       el('span', { class: 'thumb' }, art(g, ['header', 'cover'])),
       el('span', { class: 'name-wrap' }, el('span', { class: 'name' }, g.title), statusLine(g)),
       g.favorite ? svg(ICONS.star(true).replace('width="18" height="18"', 'width="13" height="13"').replace('currentColor', 'var(--accent)')) : null,
-      el('span', { class: 'src' }, SOURCES[g.source]?.chip || 'JEU')))) : [el('li', { class: 'empty' }, emptyText())]));
+      el('span', { class: 'src' }, g.chip || SOURCES[g.source]?.chip || 'JEU')))) : [el('li', { class: 'empty' }, emptyText())]));
 }
 
 // ---------- Mises à jour ----------
@@ -237,9 +248,10 @@ async function play(g) {
   hero.classList.remove('launch-fx'); void hero.offsetWidth; hero.classList.add('launch-fx');
   renderSidebar(visibleGames());
   renderHero(g);
+  if (state.view === 'emu') renderEmuView();
   if (state.view === 'home') { renderHome(); const f = $('.home-feature'); if (f) { f.classList.remove('launch-fx'); void f.offsetWidth; f.classList.add('launch-fx'); } }
   const ok = await api.launch(g.key, 'play');
-  if (!ok) { delete state.launching[g.key]; toast("Impossible de lancer ce jeu."); renderHero(g); if (state.view === 'home') renderHome(); return; }
+  if (!ok) { delete state.launching[g.key]; toast("Impossible de lancer ce jeu."); renderHero(g); if (state.view === 'home') renderHome(); if (state.view === 'emu') renderEmuView(); return; }
   setTimeout(pollUpdates, 1500);
 }
 
@@ -256,6 +268,8 @@ function actionButton(g) {
     ? el('button', { type: 'button', class: 'btn btn-running', 'aria-disabled': 'true' }, el('span', { class: 'live-dot', 'aria-hidden': 'true' }), 'Lancé')
     : state.launching[g.key]
     ? el('button', { type: 'button', class: 'btn btn-play btn-launching', 'aria-disabled': 'true' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Lancement…')
+    : g.source === 'emu' && !g.canPlay
+    ? emuMissingButton(g)
     : g.source === 'custom' && !g.installed
     ? el('button', { type: 'button', class: 'btn btn-install', onclick: () => addGame(g) }, svg(ICONS.install), 'Fichier introuvable, rechoisir')
     : g.installed
@@ -278,7 +292,7 @@ function renderHero(g) {
     type: 'button', class: 'btn-ghost', 'aria-label': "Revenir à l'image d'origine", title: "Revenir à l'image d'origine",
     onclick: async () => { await api.resetCover(g.key); load(); }
   }, svg(ICONS.undo)) : null;
-  const uninstallBtn = g.source === 'custom' ? (!state.running.has(g.key) ? el('button', {
+  const uninstallBtn = g.source === 'emu' ? null : g.source === 'custom' ? (!state.running.has(g.key) ? el('button', {
     type: 'button', class: 'btn-ghost btn-ghost-danger', 'aria-label': `Retirer ${g.title} de Hangar`, title: 'Retirer de Hangar',
     onclick: () => askRemove(g)
   }, svg(ICONS.trash)) : null)
@@ -299,7 +313,7 @@ function renderHero(g) {
     art(g, ['hero', 'header', 'cover']),
     el('div', { class: 'hero-inner' },
       el('div', { style: 'display:flex;flex-direction:column;gap:8px' },
-        el('span', { class: 'kicker' }, SOURCES[g.source]?.long || ''),
+        el('span', { class: 'kicker' }, g.source === 'emu' ? `Émulation · ${g.systemName}${g.emulator ? ' · ' + g.emulator : ''}` : SOURCES[g.source]?.long || ''),
         el('h1', {}, g.title)),
       el('div', { class: 'hero-actions' }, action, (needsUpdate || updating) ? updateBlock(g, u) : null, colBtn, fav, coverBtn, resetBtn, uninstallBtn)));
 }
@@ -448,7 +462,7 @@ async function renderActivity(g) {
   activityState.expanded = false;
   if (g.source !== 'steam' || state.status.demo) {
     return $('#activity').replaceChildren(el('p', { class: 'muted' },
-      state.status.demo ? 'Les actualités apparaissent pour tes vrais jeux Steam.' : `${SOURCES[g.source]?.long || 'Cette plateforme'} ne propose pas d'actualités publiques par jeu.`));
+      state.status.demo ? 'Les actualités apparaissent pour tes vrais jeux Steam.' : g.source === 'emu' ? "Pas d'actualités pour les jeux rétro." : `${SOURCES[g.source]?.long || 'Cette plateforme'} ne propose pas d'actualités publiques par jeu.`));
   }
   if (newsCache.has(g.key)) return paintActivity(g, newsCache.get(g.key));
   paintActivity(g, 'loading');
@@ -711,6 +725,9 @@ function renderWeek(sel) {
 function emptyText() {
   if (state.collection) return 'Cette collection est vide. Ouvre un jeu et clique sur « Collections » pour l’y ranger.';
   const src = SOURCES[state.source];
+  if (state.source === 'emu' && !state.games.some((g) => g.source === 'emu')) {
+    return "Aucun jeu rétro pour l'instant. Ajoute ton dossier de ROMs dans les Réglages, rubrique Émulation.";
+  }
   if (state.source === 'custom' && !state.games.some((g) => g.source === 'custom')) {
     return "Aucun jeu ajouté pour l'instant. Clique sur « Ajouter un jeu » pour ajouter un jeu installé sans launcher (Roblox, Soulframe…).";
   }
@@ -832,6 +849,7 @@ function render() {
   renderTabs();
   if (state.view === 'home') { renderHome(); setAmbience(recentGames()[0] || sel); }
   else if (state.view === 'stats') { renderStatsView(); setAmbience(recentGames()[0] || sel); }
+  else if (state.view === 'emu') { renderEmuView(); setAmbience(emuGames().find((g) => g.lastPlayed) || sel); }
   else setAmbience(sel);
   renderHero(sel);
   renderStats(sel);
@@ -957,19 +975,172 @@ function renderTabs() {
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', String(t.dataset.view === state.view)));
   $('#home').hidden = state.view !== 'home';
   $('#statsview').hidden = state.view !== 'stats';
+  $('#emuview').hidden = state.view !== 'emu';
   // Sur l'accueil et les statistiques, la liste des jeux à gauche disparaît : la page prend toute la largeur
   $('.layout').classList.toggle('home-mode', state.view !== 'library');
   $('#library').hidden = state.view !== 'library';
 }
 function setView(v, doRender = true) {
   if (state.view === v) return;
+  state.prevView = state.view;
   state.view = v;
   renderTabs();
-  const box = v === 'home' ? $('#home') : v === 'stats' ? $('#statsview') : $('#library');
+  const box = v === 'home' ? $('#home') : v === 'stats' ? $('#statsview') : v === 'emu' ? $('#emuview') : $('#library');
   box.classList.remove('view-enter'); void box.offsetWidth; box.classList.add('view-enter');
   if (doRender) render();
 }
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setView(t.dataset.view)));
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  // onglet Émulation : retour à la liste des jeux rétro
+  if (t.dataset.view === 'emu') { state.emuClassic = false; if (state.emuSelected) { state.emuSelected = null; if (state.view === 'emu') renderEmuView(); } }
+  setView(t.dataset.view);
+}));
+
+// ---------- Page Émulation ----------
+// Jeux rétro des dossiers de ROMs : filtre par console, « Reprendre », grille de jaquettes.
+// Un clic sur un jeu ouvre sa fiche dans la Bibliothèque.
+const emuGames = () => state.games.filter((g) => g.source === 'emu');
+const EMU_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const GEAR_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+
+async function emuCreateFolder() {
+  const r = await api.emu.createFolder();
+  if (!r) return;
+  if (r.error) return toast(`Impossible de créer le dossier : ${r.error}`);
+  state.emuInfo = r.info;
+  toast(`Dossier créé : ${r.root}. Range chaque jeu dans le dossier de sa console.`);
+  await load(false);
+  if (state.view === 'emu') renderEmuView();
+}
+async function emuAddFolder() {
+  // Hangar relit la bibliothèque et prévient l'interface (« N nouveaux jeux dans ta bibliothèque »)
+  await api.emu.addFolder();
+}
+
+// ----- Installation des émulateurs depuis Hangar -----
+const EMU_INSTALLABLE = new Set(['retroarch', 'duckstation', 'pcsx2', 'ppsspp', 'dolphin', 'melonds', 'mgba', 'cemu']);
+const emuProgressText = (p) => (p ? `${p.text || 'Installation…'}${p.percent != null && p.phase === 'download' ? ` ${Math.round(p.percent * 100)} %` : ''}` : '');
+
+// Bouton « Installer » (ou progression pendant l'installation)
+function emuInstallButton(key, label, run, cls = 'btn btn-install') {
+  const p = state.emuProgress[key];
+  if (p) return el('button', { type: 'button', class: cls + ' btn-launching', 'aria-disabled': 'true' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), el('span', { 'data-emu-progress': key }, emuProgressText(p)));
+  return el('button', { type: 'button', class: cls, onclick: run }, svg(ICONS.install), label);
+}
+function emuMissingButton(g) {
+  if (g.missingCore) return emuInstallButton('core:' + g.missingCore, g.missing, () => emuInstallCore(g.missingCore));
+  if (g.missingEmu && EMU_INSTALLABLE.has(g.missingEmu)) return emuInstallButton(g.missingEmu, g.missing, () => emuInstall(g.missingEmu, g.missing.replace(/^Installer /, '')));
+  return el('button', { type: 'button', class: 'btn btn-install', onclick: openEmuSettings }, svg(ICONS.install), g.missing || 'Émulateur manquant');
+}
+function refreshEmuUI() {
+  if (state.view === 'emu') renderEmuView();
+  else if (state.view === 'library') renderHero(selectedGame());
+  else if (state.view === 'home') renderHome();
+}
+async function emuInstall(id, name) {
+  if (state.emuProgress[id]) return;
+  state.emuProgress[id] = { text: 'Préparation…', percent: null };
+  refreshEmuUI();
+  const r = await api.emu.install(id);
+  delete state.emuProgress[id];
+  if (r?.error) toast(`${name} n'a pas pu être installé : ${r.error}`);
+  else { state.emuInfo = r.info; toast(`${name} est installé. Tes jeux sont prêts.`); }
+  await load(false);
+  refreshEmuUI();
+}
+async function emuInstallCore(core) {
+  const key = 'core:' + core;
+  if (state.emuProgress[key]) return;
+  state.emuProgress[key] = { text: 'Préparation…', percent: null };
+  refreshEmuUI();
+  const r = await api.emu.installCore(core);
+  delete state.emuProgress[key];
+  if (r?.error) toast(`Le cœur ${core} n'a pas pu être ajouté : ${r.error}`);
+  else { state.emuInfo = r.info; toast(`Cœur ${core} ajouté à RetroArch.`); }
+  await load(false);
+  refreshEmuUI();
+}
+// Progression : seul le texte du bouton change (pas de nouveau rendu de la page)
+api.emu?.onProgress?.((p) => {
+  if (!p?.id || p.phase === 'done' || p.phase === 'error' || !state.emuProgress[p.id]) return;
+  state.emuProgress[p.id] = p;
+  document.querySelectorAll(`[data-emu-progress="${p.id}"]`).forEach((e) => { e.textContent = emuProgressText(p); });
+});
+
+// Page Émulation = réglages de l'émulation (dossiers de ROMs, émulateurs).
+// On joue depuis le Big Picture (onglet Émulation, ou bouton « Big Picture » de cette page).
+function openEmuSettings() {
+  if (typeof BP !== 'undefined' && BP.isOn()) BP.exit(true);
+  state.emuClassic = true;
+  if (state.view !== 'emu') setView('emu'); else renderEmuView();
+}
+async function emuRefreshInfo() {
+  try { state.emuInfo = await api.emu.get(); state.emuInfoAt = Date.now(); } catch { /* ignore */ }
+  if (state.view === 'emu') renderEmuView();
+}
+function emuFoldersSection() {
+  const info = state.emuInfo;
+  const folders = info?.folders || [];
+  const after = async (p) => { const r = await p; if (r) { state.emuInfo = r.info || r; renderEmuView(); } };
+  return section('Dossiers de ROMs',
+    el('p', { class: 'muted small emu-note' }, 'Range chaque jeu dans le sous-dossier de sa console (SNES, PlayStation, GameCube…) : Hangar reconnaît la console et le lance avec le bon émulateur.'),
+    el('ul', { class: 'emu-folders' }, folders.length ? folders.map((f) => el('li', {},
+      el('svg-holder', {}, svg('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>')),
+      el('code', {}, f),
+      el('button', { type: 'button', class: 'pill', onclick: () => after(api.emu.removeFolder(f)) }, 'Retirer')))
+      : [el('li', { class: 'muted small' }, 'Aucun dossier pour l\'instant.')]),
+    el('div', { class: 'emu-actions' },
+      el('button', { type: 'button', class: 'pill', onclick: emuCreateFolder }, svg(EMU_ICON), 'Créer un dossier ROMs'),
+      el('button', { type: 'button', class: 'pill', onclick: () => after(api.emu.addFolder()) }, 'Ajouter un dossier existant')));
+}
+function emuEmulatorsSection() {
+  const info = state.emuInfo;
+  if (!info) return section('Émulateurs', el('p', { class: 'muted' }, 'Recherche des émulateurs…'));
+  const after = async (p) => { const r = await p; if (r) { state.emuInfo = r; await load(false); renderEmuView(); } };
+  return section('Émulateurs',
+    el('p', { class: 'muted small emu-note' }, 'Hangar télécharge la dernière version officielle de chaque émulateur et la règle pour toi (manette comprise). Tu peux aussi indiquer un émulateur déjà installé.'),
+    el('div', { class: 'emu-cards' }, info.emulators.map((e) => el('div', { class: 'emu-card-emu' + (e.path ? ' ok' : '') },
+      el('span', { class: 'emu-ini', 'aria-hidden': 'true' }, e.name.slice(0, 2)),
+      el('span', { class: 'emu-name' },
+        el('b', {}, e.name),
+        el('span', { class: 'muted small', title: e.systems.join(', ') }, e.systems.join(', ')),
+        el('span', { class: 'small ' + (e.path ? 'ok' : 'muted'), title: e.path || '' }, e.path ? (e.chosen ? 'Choisi à la main' : 'Installé') : 'Pas installé')),
+      el('span', { class: 'emu-btns' },
+        !e.path && e.installable ? emuInstallButton(e.id, 'Installer', () => emuInstall(e.id, e.name), 'pill emu-install') : null,
+        el('button', { type: 'button', class: 'pill', title: 'Indiquer où se trouve le programme', onclick: () => after(api.emu.pickExe(e.id)) }, e.path ? 'Changer' : 'Choisir…'),
+        e.chosen ? el('button', { type: 'button', class: 'pill', title: 'Revenir à la détection automatique', onclick: () => after(api.emu.resetExe(e.id)) }, 'Auto') : null)))));
+}
+
+function renderEmuView() {
+  const box = $('#emuview');
+  // Big Picture (plein écran, manette) dès qu'il y a des jeux ; « Gérer » ouvre cette page de réglages
+  if (!state.emuClassic && emuGames().length && typeof BP !== 'undefined') {
+    if (!BP.isOn()) BP.enter(); else BP.refresh();
+    return;
+  }
+  if (!state.emuInfo || (!Object.keys(state.emuProgress).length && Date.now() - (state.emuInfoAt || 0) > 5000)) {
+    state.emuInfoAt = Date.now();
+    emuRefreshInfo();
+  }
+  const all = emuGames();
+  const st = state.status.emu || {};
+  const emuCount = Object.values(st.emulators || {}).filter(Boolean).length;
+  const consoles = new Set(all.map((g) => g.system)).size;
+  box.replaceChildren(
+    el('header', { class: 'sv-head emu-head' },
+      el('div', {},
+        el('span', { class: 'kicker' }, 'Émulation'),
+        el('h1', {}, 'Réglages de l\'émulation'),
+        el('p', { class: 'muted' }, all.length
+          ? `${all.length} jeu${all.length > 1 ? 'x' : ''} · ${consoles} console${consoles > 1 ? 's' : ''} · ${emuCount} émulateur${emuCount > 1 ? 's' : ''} installé${emuCount > 1 ? 's' : ''}`
+          : 'Ajoute ton dossier de ROMs et installe tes émulateurs : tes jeux s\'ouvriront ensuite en Big Picture.')),
+      el('div', { class: 'emu-actions' },
+        el('button', { type: 'button', class: 'btn btn-play', 'aria-disabled': String(!all.length), title: all.length ? '' : 'Aucun jeu rétro pour l\'instant',
+          onclick: () => { if (!all.length) return; state.emuClassic = false; renderEmuView(); } },
+        svg('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'), 'Jouer en Big Picture'))),
+    emuFoldersSection(),
+    emuEmulatorsSection(),
+    el('p', { class: 'muted small' }, 'Hangar ne fournit ni ROM ni BIOS : utilise les copies de tes propres jeux et consoles.'));
+}
 
 // ---------- Page d'accueil ----------
 const recentGames = () => state.games.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed);
@@ -1297,7 +1468,7 @@ async function fillHomeNews(box, list) {
 // ---------- Statistiques ----------
 const statsState = { period: 'month', history: null, ach: new Map() };
 const PERIODS = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année'], ['all', 'Depuis le début']];
-const PLAT_COLORS = { steam: '#5B95FF', epic: '#E8B04B', ea: '#F2706B', ubisoft: '#9AA4FF', xbox: '#5FD39A', gog: '#C77DFF', custom: '#8FA3B8' };
+const PLAT_COLORS = { steam: '#5B95FF', epic: '#E8B04B', ea: '#F2706B', ubisoft: '#9AA4FF', xbox: '#5FD39A', gog: '#C77DFF', custom: '#8FA3B8', emu: '#FF8A5B' };
 const dk = (d) => d.toLocaleDateString('sv-SE');
 const dayAt = (d, n = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
 const fromKey = (k) => new Date(k + 'T12:00:00');
@@ -1505,7 +1676,7 @@ function topRows(s) {
     return el('button', { type: 'button', class: 'sv-tg' + (i === 0 ? ' first' : ''), style: `--i:${i}`, onclick: () => select(k) },
       el('span', { class: 'rk' }, String(i + 1)),
       el('span', { class: 'cv' }, art(g, ['header', 'hero', 'cover'])),
-      el('span', { class: 'nm' }, el('b', {}, el('span', { class: 'ttl' }, g.title), el('span', { class: 'src' }, SOURCES[g.source]?.chip || 'PC')),
+      el('span', { class: 'nm' }, el('b', {}, el('span', { class: 'ttl' }, g.title), el('span', { class: 'src' }, g.chip || SOURCES[g.source]?.chip || 'PC')),
         el('span', { class: 'sv-track' }, el('span', { style: `--w:${(m / max) * 100}%` }))),
       el('span', { class: 'hh' }, hm(m), el('small', {}, pcs(Math.round((m / (s.total || 1)) * 100)))));
   });
@@ -1767,6 +1938,7 @@ async function openSettings() {
   $('#epic-detected').textContent = ep.found ? `Launcher Epic détecté · ${ep.count} jeu${ep.count > 1 ? 'x' : ''} installé${ep.count > 1 ? 's' : ''}` : 'Launcher Epic introuvable à cet emplacement.';
   $('#settings').showModal();
 }
+
 
 $('#settings-form').addEventListener('submit', async () => {
   const f = $('#settings-form');

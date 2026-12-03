@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@1,800;1,900&family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="bigpicture.css">
 </head>
 <body>
 <div class="backdrop" id="backdrop" aria-hidden="true"><div class="bd-layer"></div><div class="bd-layer"></div><div class="bd-shade"></div></div>
@@ -23,6 +24,7 @@
         <button type="button" class="tab" data-view="home">Accueil</button>
         <button type="button" class="tab" data-view="library">Bibliothèque</button>
         <button type="button" class="tab" data-view="stats">Statistiques</button>
+        <button type="button" class="tab" data-view="emu">Émulation</button>
       </nav>
     </div>
     <div class="topbar-right">
@@ -91,6 +93,8 @@
     <main class="content home-view" id="home" hidden></main>
 
     <main class="content stats-view" id="statsview" hidden></main>
+
+    <main class="content home-view emu-view" id="emuview" hidden></main>
 
     <main class="content" id="library">
       <section class="hero" id="hero"></section>
@@ -401,5 +405,6 @@
 </dialog>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="bigpicture.js"></script>
 </body>
 </html>
