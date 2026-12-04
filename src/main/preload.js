@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
     resetExe: (id) => ipcRenderer.invoke('emu:reset-exe', id),
     install: (id) => ipcRenderer.invoke('emu:install', id),
     installCore: (core) => ipcRenderer.invoke('emu:install-core', core),
+    open: (id) => ipcRenderer.invoke('emu:open', id),
     onProgress: (cb) => ipcRenderer.on('emu-progress', (_e, p) => cb(p))
   },
   getSettings: () => ipcRenderer.invoke('settings:get'),

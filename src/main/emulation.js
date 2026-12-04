@@ -30,6 +30,8 @@ const SYSTEMS = {
   sms: { name: 'Master System', chip: 'SMS', exts: ['sms'], cart: true, hints: ['sms', 'mastersystem', 'segamastersystem'], thumbs: 'Sega - Master System - Mark III', run: [RA('genesis_plus_gx', 'picodrive')] },
   ps1: { name: 'PlayStation', chip: 'PS1', exts: ['cue', 'chd', 'pbp', 'm3u', 'iso'], hints: ['ps1', 'psx', 'psone', 'playstation', 'playstation1'], thumbs: 'Sony - PlayStation', run: [{ emu: 'duckstation' }, RA('swanstation', 'mednafen_psx_hw', 'pcsx_rearmed')] },
   ps2: { name: 'PlayStation 2', chip: 'PS2', exts: ['iso', 'chd', 'cso'], hints: ['ps2', 'playstation2'], thumbs: 'Sony - PlayStation 2', run: [{ emu: 'pcsx2' }] },
+  ps3: { name: 'PlayStation 3', chip: 'PS3', exts: ['iso'], hints: ['ps3', 'playstation3'], thumbs: 'Sony - PlayStation 3', run: [{ emu: 'rpcs3' }] },
+  ps4: { name: 'PlayStation 4', chip: 'PS4', exts: [], hints: ['ps4', 'playstation4'], thumbs: null, run: [{ emu: 'shadps4' }] },
   psp: { name: 'PSP', chip: 'PSP', exts: ['cso', 'iso'], hints: ['psp', 'playstationportable'], thumbs: 'Sony - PlayStation Portable', run: [{ emu: 'ppsspp' }, RA('ppsspp')] },
   gc: { name: 'GameCube', chip: 'GC', exts: ['rvz', 'gcm', 'gcz', 'iso', 'ciso'], hints: ['gc', 'ngc', 'gamecube'], thumbs: 'Nintendo - GameCube', run: [{ emu: 'dolphin' }] },
   wii: { name: 'Wii', chip: 'WII', exts: ['wbfs', 'wia', 'rvz', 'iso'], hints: ['wii'], thumbs: 'Nintendo - Wii', run: [{ emu: 'dolphin' }] },
@@ -54,7 +56,11 @@ const EMULATORS = {
   mgba: { name: 'mGBA', exes: ['mGBA.exe'], dirs: () => PF().map((p) => path.join(p, 'mGBA')), args: (rom) => [rom] },
   project64: { name: 'Project64', exes: ['Project64.exe'], dirs: () => PF().flatMap((p) => [path.join(p, 'Project64 3.0'), path.join(p, 'Project64')]), args: (rom) => [rom] },
   cemu: { name: 'Cemu', exes: ['Cemu.exe'], dirs: () => [path.join(LOCAL(), 'Programs', 'Cemu'), ...PF().map((p) => path.join(p, 'Cemu'))], args: (rom) => ['-g', rom] },
-  ryujinx: { name: 'Ryujinx', exes: ['Ryujinx.exe'], dirs: () => [path.join(LOCAL(), 'Programs', 'Ryujinx'), ...PF().map((p) => path.join(p, 'Ryujinx'))], args: (rom) => [rom] }
+  ryujinx: { name: 'Ryujinx', exes: ['Ryujinx.exe'], dirs: () => [path.join(LOCAL(), 'Programs', 'Ryujinx'), ...PF().map((p) => path.join(p, 'Ryujinx'))], args: (rom) => [rom] },
+  // PS3 : on lance l'EBOOT.BIN du jeu (ou son .iso) sans l'interface de RPCS3
+  rpcs3: { name: 'RPCS3', exes: ['rpcs3.exe'], dirs: () => [path.join(LOCAL(), 'Programs', 'RPCS3'), ...PF().map((p) => path.join(p, 'RPCS3')), 'C:\\RPCS3'], args: (rom) => ['--no-gui', rom] },
+  // PS4 : on lance l'eboot.bin du jeu
+  shadps4: { name: 'shadPS4', exes: ['shadPS4.exe', 'shadps4.exe'], dirs: () => [path.join(LOCAL(), 'Programs', 'shadPS4'), ...PF().map((p) => path.join(p, 'shadPS4')), 'C:\\shadPS4'], args: (rom) => ['-g', rom] }
 };
 
 // Dossiers où l'on range souvent ses émulateurs « portables » (un sous-dossier par émulateur)
@@ -120,6 +126,8 @@ function retroarchCores(exe) {
 }
 
 // Émulateur à utiliser pour une console : le premier disponible dans l'ordre de préférence
+// RPCS3 a besoin du firmware officiel de la PS3 (installé une fois depuis RPCS3)
+const ps3FirmwareOk = (exe) => exists(path.join(path.dirname(exe), 'dev_flash', 'vsh', 'module', 'vsh.self'));
 function planFor(sysId, emus, cores) {
   const sys = SYSTEMS[sysId];
   for (const r of sys.run) {
@@ -178,10 +186,11 @@ function sniffIso(file) {
     if (head.readUInt32BE(0x1C) === 0xC2339F3D) return 'gc';
     if (head.readUInt32BE(0x18) === 0x5D1C9EA3) return 'wii';
     // disque ISO 9660 : identifiant du système en 0x8008 (PLAYSTATION, PSP GAME)
-    const pvd = Buffer.alloc(0x28);
-    fs.readSync(fd, pvd, 0, 0x28, 0x8000);
+    const pvd = Buffer.alloc(0x48);
+    fs.readSync(fd, pvd, 0, 0x48, 0x8000);
     if (pvd.toString('latin1', 1, 6) === 'CD001') {
       const sys = pvd.toString('latin1', 8, 40).trim();
+      if (/^PS3VOLUME/.test(pvd.toString('latin1', 40, 72).trim()) || /^PS3/.test(sys)) return 'ps3';
       if (/^PSP GAME/.test(sys)) return 'psp';
       if (/^PLAYSTATION/.test(sys)) return fs.fstatSync(fd).size > 900 * 1024 * 1024 ? 'ps2' : 'ps1';
     }
@@ -226,10 +235,55 @@ function cleanTitle(stem) {
 }
 
 const ROM_EXTS = new Set([...Object.values(SYSTEMS).flatMap((s) => s.exts), ...ARCHIVES, 'bin']);
-function scanFolder(root, onFile) {
+// Jeux PS3 / PS4 rangés en dossier :
+//  - PS3 (copie de disque) : <jeu>\PS3_GAME\USRDIR\EBOOT.BIN
+//  - PS3 (jeu PSN)          : <jeu>\USRDIR\EBOOT.BIN + PARAM.SFO
+//  - PS4                     : <jeu>\eboot.bin + sce_sys\param.sfo
+function folderGame(dir) {
+  const j = (...p) => path.join(dir, ...p);
+  if (exists(j('PS3_GAME', 'USRDIR', 'EBOOT.BIN'))) return { sys: 'ps3', target: j('PS3_GAME', 'USRDIR', 'EBOOT.BIN'), sfo: j('PS3_GAME', 'PARAM.SFO'), icon: j('PS3_GAME', 'ICON0.PNG'), hero: j('PS3_GAME', 'PIC1.PNG') };
+  if (exists(j('USRDIR', 'EBOOT.BIN')) && exists(j('PARAM.SFO'))) return { sys: 'ps3', target: j('USRDIR', 'EBOOT.BIN'), sfo: j('PARAM.SFO'), icon: j('ICON0.PNG'), hero: j('PIC1.PNG') };
+  if (exists(j('eboot.bin')) && exists(j('sce_sys', 'param.sfo'))) return { sys: 'ps4', target: j('eboot.bin'), sfo: j('sce_sys', 'param.sfo'), icon: j('sce_sys', 'icon0.png'), hero: j('sce_sys', 'pic1.png') };
+  return null;
+}
+// Fichier PARAM.SFO (PS3, PS4, PSP) : titre du jeu, code du jeu…
+function readSfo(file) {
+  try {
+    const b = fs.readFileSync(file);
+    if (b.length < 20 || b.readUInt32BE(0) !== 0x00505346) return {};
+    const keys = b.readUInt32LE(8), data = b.readUInt32LE(12), n = b.readUInt32LE(16), out = {};
+    for (let i = 0; i < n; i++) {
+      const e = 20 + i * 16;
+      const ko = b.readUInt16LE(e), fmt = b.readUInt16LE(e + 2), len = b.readUInt32LE(e + 4), off = b.readUInt32LE(e + 12);
+      let k = '';
+      for (let x = keys + ko; x < b.length && b[x]; x++) k += String.fromCharCode(b[x]);
+      if (fmt === 0x0404) out[k] = b.readUInt32LE(data + off);
+      else out[k] = b.toString('utf8', data + off, data + off + len).replace(/\0+$/, '');
+    }
+    return out;
+  } catch { return {}; }
+}
+// Images locales des jeux (icône, fond) servies par Hangar via libimg://emu/<code>
+const localImages = new Map();
+function localImage(file) {
+  if (!exists(file)) return null;
+  const tok = crypto.createHash('sha1').update(file.toLowerCase()).digest('hex').slice(0, 16);
+  localImages.set(tok, file);
+  return `libimg://emu/${tok}${path.extname(file).toLowerCase()}`;
+}
+const localImagePath = (name) => localImages.get(String(name).replace(/\.[a-z0-9]+$/i, '')) || null;
+// Jaquettes PS3 sur GameTDB, d'après le code du jeu (BLES00680, NPUB31154…)
+function ps3Covers(id) {
+  if (!/^[A-Z]{4}\d{5}$/.test(id || '')) return [];
+  const r = id[2] === 'U' || id[3] === 'U' ? ['US', 'EN'] : id[2] === 'J' || id[3] === 'J' ? ['JA', 'US'] : ['EN', 'FR', 'US'];
+  return r.flatMap((reg) => [`https://art.gametdb.com/ps3/cover/${reg}/${id}.jpg`, `https://art.gametdb.com/ps3/cover/${reg}/${id}.png`]);
+}
+
+function scanFolder(root, onFile, onFolderGame = () => {}) {
   let seen = 0;
   const walk = (dir, depth) => {
     if (depth > 6 || seen > 40000) return;
+    if (depth > 0) { const fg = folderGame(dir); if (fg) { onFolderGame(dir, fg); return; } }
     let list = [];
     try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of list) {
@@ -254,7 +308,7 @@ function boxart(sysId, file) {
 // ---------- Dossier de ROMs tout prêt ----------
 // ROMs\<console> : un sous-dossier par console, nommé pour être reconnu par Hangar
 const CONSOLE_FOLDERS = ['NES', 'SNES', 'Nintendo 64', 'GameCube', 'Wii', 'Wii U', 'Switch', 'Game Boy', 'Game Boy Color', 'Game Boy Advance', 'Nintendo DS',
-  'PlayStation', 'PlayStation 2', 'PSP', 'Mega Drive', 'Master System'];
+  'PlayStation', 'PlayStation 2', 'PlayStation 3', 'PlayStation 4', 'PSP', 'Mega Drive', 'Master System'];
 const README = `Dossier de ROMs pour Hangar
 ===========================
 
@@ -268,6 +322,8 @@ et lance le jeu avec le bon émulateur.
 Conseils
 - Garde le nom « officiel » du fichier (avec la région entre parenthèses) : Hangar trouve alors sa jaquette tout seul.
 - Un jeu sur plusieurs disques n'apparaît qu'une fois dans Hangar.
+- PS3 et PS4 : mets le dossier complet du jeu (avec PS3_GAME, ou avec eboot.bin et sce_sys) dans PlayStation 3 / PlayStation 4.
+  Pour la PS3, installe une fois le firmware officiel dans RPCS3 (Fichier › Installer le firmware).
 - Les dossiers vides ne gênent pas : supprime ceux des consoles que tu n'as pas si tu préfères.
 
 Hangar ne fournit ni ROM ni BIOS : utilise les copies de tes propres jeux et consoles.
@@ -378,8 +434,8 @@ function library(settings = {}) {
   const systems = {};
   plans.clear();
   for (const root of folders) {
-    const files = [];
-    scanFolder(root, (f) => files.push(f));
+    const files = [], folderGames = [];
+    scanFolder(root, (f) => files.push(f), (dir, fg) => folderGames.push([dir, fg]));
     files.sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
     const dirsWithCue = new Set(files.filter((f) => /\.(cue|m3u)$/i.test(f)).map((f) => path.dirname(f).toLowerCase()));
     for (const file of files) {
@@ -396,21 +452,51 @@ function library(settings = {}) {
       const sys = SYSTEMS[sysId];
       const id = (sysId === 'gc' || sysId === 'wii') && /\.(iso|gcm|rvz|wia|ciso|wbfs)$/i.test(file) ? discId(file) : null;
       const key = 'emu-' + crypto.createHash('sha1').update(file.toLowerCase()).digest('hex').slice(0, 12);
-      const plan = planFor(sysId, emus, cores);
-      const miss = plan ? null : missingFor(sysId, emus);
+      let plan = planFor(sysId, emus, cores);
+      let miss = plan ? null : missingFor(sysId, emus);
+      if (plan && plan.emu === 'rpcs3' && !ps3FirmwareOk(plan.exe)) { miss = { text: 'Installer le firmware PS3', emu: null, core: null, firmware: 'rpcs3' }; plan = null; }
       if (plan) plans.set(key, { emu: plan.emu, exe: plan.exe, rom: file, args: EMULATORS[plan.emu].args(file, plan.core) });
       systems[sysId] = (systems[sysId] || 0) + 1;
       games.push({
         key, source: 'emu', id: key, title,
         system: sysId, systemName: sys.name, chip: sys.chip,
         emulator: plan ? (plan.emu === 'retroarch' ? `RetroArch · ${plan.coreName}` : EMULATORS[plan.emu].name) : null,
-        missing: miss?.text || null, missingEmu: miss?.emu || null, missingCore: miss?.core || null,
+        missing: miss?.text || null, missingEmu: miss?.emu || null, missingCore: miss?.core || null, missingFirmware: miss?.firmware || null,
         romFile: path.basename(file),
         minutes: 0, minutes2w: 0, lastPlayed: 0,
         sizeBytes: (() => { try { return fs.statSync(file).size; } catch { return 0; } })(),
         romStem: path.basename(file, path.extname(file)),
         discId: id,
         images: { cover: [...(id ? gametdbCovers(id) : []), ...boxart(sysId, file)] },
+        installed: true, canPlay: !!plan, installUrl: null
+      });
+    }
+    // Jeux PS3 / PS4 en dossier : titre et code lus dans PARAM.SFO, icône du jeu
+    for (const [dir, fg] of folderGames) {
+      const sfo = readSfo(fg.sfo);
+      const title = cleanTitle(String(sfo.TITLE || path.basename(dir)).replace(/[\r\n]+/g, ' ').replace(/[®™©]/g, ''));
+      const dedupe = `${fg.sys}|${norm(title)}`;
+      if (seen.has(dedupe)) continue;
+      seen.add(dedupe);
+      const sys = SYSTEMS[fg.sys];
+      const titleId = String(sfo.TITLE_ID || '').trim();
+      const key = 'emu-' + crypto.createHash('sha1').update(dir.toLowerCase()).digest('hex').slice(0, 12);
+      let plan = planFor(fg.sys, emus, cores);
+      let miss = plan ? null : missingFor(fg.sys, emus);
+      // PS3 : sans firmware, RPCS3 ne lance rien
+      if (plan && plan.emu === 'rpcs3' && !ps3FirmwareOk(plan.exe)) { miss = { text: 'Installer le firmware PS3', emu: null, core: null, firmware: 'rpcs3' }; plan = null; }
+      if (plan) plans.set(key, { emu: plan.emu, exe: plan.exe, rom: fg.target, args: EMULATORS[plan.emu].args(fg.target) });
+      systems[fg.sys] = (systems[fg.sys] || 0) + 1;
+      const icon = localImage(fg.icon), hero = localImage(fg.hero);
+      games.push({
+        key, source: 'emu', id: key, title,
+        system: fg.sys, systemName: sys.name, chip: sys.chip,
+        emulator: plan ? EMULATORS[plan.emu].name : null,
+        missing: miss?.text || null, missingEmu: miss?.emu || null, missingCore: miss?.core || null, missingFirmware: miss?.firmware || null,
+        romFile: titleId ? `${titleId} · ${path.basename(dir)}` : path.basename(dir),
+        minutes: 0, minutes2w: 0, lastPlayed: 0, sizeBytes: 0,
+        romStem: title, discId: titleId || null, folderGame: true,
+        images: { cover: [...(fg.sys === 'ps3' ? ps3Covers(titleId) : []), ...(icon ? [icon] : [])], hero: hero ? [hero] : [], header: icon ? [icon] : [] },
         installed: true, canPlay: !!plan, installUrl: null
       });
     }
@@ -435,6 +521,13 @@ function emulatorList(settings = {}) {
 // ---------- Lancement et suivi ----------
 const running = new Map(); // clé → { pid, exe }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+// Ouvre l'émulateur lui-même, sans jeu (par exemple pour installer le firmware PS3 dans RPCS3)
+function openEmulator(id, settings = {}) {
+  const exe = detectEmulators(settings)[id];
+  if (!exe) return false;
+  try { const c = spawn(exe, [], { cwd: path.dirname(exe), detached: true, stdio: 'ignore' }); c.on('error', () => {}); c.unref(); return true; } catch { return false; }
+}
 
 function launch(key) {
   const p = plans.get(key);
@@ -469,4 +562,4 @@ function startTracking(onMinute) {
   return () => clearInterval(t);
 }
 
-module.exports = { library, enrichArt, emulatorList, createRomFolder, CONSOLE_FOLDERS, launch, runningKeys, gameState, startTracking, status: () => lastStatus, EMULATORS, SYSTEMS, _test: { systemFor, cleanTitle, boxart, systemFromName, sniffIso, discId, bestThumb, titleWords } };
+module.exports = { library, enrichArt, emulatorList, createRomFolder, CONSOLE_FOLDERS, launch, openEmulator, localImagePath, runningKeys, gameState, startTracking, status: () => lastStatus, EMULATORS, SYSTEMS, _test: { systemFor, cleanTitle, boxart, systemFromName, sniffIso, discId, bestThumb, titleWords, readSfo, folderGame } };

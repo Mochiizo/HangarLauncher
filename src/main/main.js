@@ -57,6 +57,7 @@ function serveImage(req) {
     const rel = decodeURIComponent(u.pathname.replace(/^\//, ''));
     let file = null;
     if (u.host === 'steam') file = artwork.localSteamFile(store.settings().steamPath || steam.defaultSteamPath(), rel);
+    else if (u.host === 'emu') file = emulation.localImagePath(path.basename(rel));
     else if (u.host === 'custom') {
       const p = path.resolve(coversDir(), path.basename(rel));
       if (p.startsWith(coversDir())) file = p;
@@ -696,6 +697,7 @@ function registerIpc() {
       return { error: String(e.message || e) };
     }
   });
+  ipcMain.handle('emu:open', (_e, id) => emulation.openEmulator(String(id), store.settings()));
   ipcMain.handle('emu:install-core', async (_e, core) => {
     core = String(core).replace(/[^a-z0-9_]/gi, '');
     const ra = emulation.emulatorList(store.settings()).find((e) => e.id === 'retroarch')?.path;

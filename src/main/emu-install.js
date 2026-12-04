@@ -52,7 +52,9 @@ const SOURCES = {
   },
   melonds: () => githubAsset('melonDS-emu/melonDS', /win.*\.zip$/i),
   mgba: () => githubAsset('mgba-emu/mgba', /win64\.7z$/i),
-  cemu: () => githubAsset('cemu-project/Cemu', /windows-x64\.zip$/i)
+  cemu: () => githubAsset('cemu-project/Cemu', /windows-x64\.zip$/i),
+  rpcs3: () => githubAsset('RPCS3/rpcs3-binaries-win', /win64.*\.7z$/i),
+  shadps4: () => githubAsset('shadps4-emu/shadPS4', /win64[-_]qt.*\.zip$/i)
 };
 const installable = (id) => !!SOURCES[id];
 

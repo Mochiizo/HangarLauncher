@@ -1017,7 +1017,7 @@ async function emuAddFolder() {
 }
 
 // ----- Installation des émulateurs depuis Hangar -----
-const EMU_INSTALLABLE = new Set(['retroarch', 'duckstation', 'pcsx2', 'ppsspp', 'dolphin', 'melonds', 'mgba', 'cemu']);
+const EMU_INSTALLABLE = new Set(['retroarch', 'duckstation', 'pcsx2', 'ppsspp', 'dolphin', 'melonds', 'mgba', 'cemu', 'rpcs3', 'shadps4']);
 const emuProgressText = (p) => (p ? `${p.text || 'Installation…'}${p.percent != null && p.phase === 'download' ? ` ${Math.round(p.percent * 100)} %` : ''}` : '');
 
 // Bouton « Installer » (ou progression pendant l'installation)
@@ -1026,7 +1026,13 @@ function emuInstallButton(key, label, run, cls = 'btn btn-install') {
   if (p) return el('button', { type: 'button', class: cls + ' btn-launching', 'aria-disabled': 'true' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), el('span', { 'data-emu-progress': key }, emuProgressText(p)));
   return el('button', { type: 'button', class: cls, onclick: run }, svg(ICONS.install), label);
 }
+// PS3 : RPCS3 s'ouvre pour installer le firmware officiel (une seule fois)
+async function emuInstallFirmware(id) {
+  if (await api.emu.open(id)) toast("RPCS3 s'ouvre : clique sur Fichier › Installer le firmware et choisis PS3UPDAT.PUP, téléchargé sur le site officiel de PlayStation. Ferme ensuite RPCS3 et clique sur Actualiser.");
+  else toast("RPCS3 est introuvable.");
+}
 function emuMissingButton(g) {
+  if (g.missingFirmware) return el('button', { type: 'button', class: 'btn btn-install', onclick: () => emuInstallFirmware(g.missingFirmware) }, svg(ICONS.install), g.missing);
   if (g.missingCore) return emuInstallButton('core:' + g.missingCore, g.missing, () => emuInstallCore(g.missingCore));
   if (g.missingEmu && EMU_INSTALLABLE.has(g.missingEmu)) return emuInstallButton(g.missingEmu, g.missing, () => emuInstall(g.missingEmu, g.missing.replace(/^Installer /, '')));
   return el('button', { type: 'button', class: 'btn btn-install', onclick: openEmuSettings }, svg(ICONS.install), g.missing || 'Émulateur manquant');

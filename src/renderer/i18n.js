@@ -46,6 +46,8 @@ const EN = {
   'Hangar télécharge la dernière version officielle de chaque émulateur et la règle pour toi (manette comprise). Tu peux aussi indiquer un émulateur déjà installé.': 'Hangar downloads the latest official version of each emulator and sets it up for you (controller included). You can also point to an emulator that is already installed.',
   'Couper la musique': 'Turn music off', 'Activer la musique': 'Turn music on',
   'Couper les sons': 'Mute sounds', 'Activer les sons': 'Turn sounds on',
+  'Installer le firmware PS3': 'Install the PS3 firmware', 'RPCS3 est introuvable.': 'RPCS3 was not found.',
+  "RPCS3 s'ouvre : clique sur Fichier › Installer le firmware et choisis PS3UPDAT.PUP, téléchargé sur le site officiel de PlayStation. Ferme ensuite RPCS3 et clique sur Actualiser.": 'RPCS3 is opening: click File › Install Firmware and choose PS3UPDAT.PUP, downloaded from the official PlayStation website. Then close RPCS3 and click Refresh.',
   'Tes jeux rétro': 'Your retro games', 'Reprendre': 'Resume', 'Toutes ({n})': 'All ({n})', 'Lancé': 'Running',
   '{n} jeu rétro dans ta bibliothèque.': '{n} retro game in your library.', '{n} jeux rétro dans ta bibliothèque.': '{n} retro games in your library.',
   'Rejoue aux jeux de tes anciennes consoles, avec les émulateurs installés sur ton PC.': 'Play your old console games again, with the emulators installed on your PC.',

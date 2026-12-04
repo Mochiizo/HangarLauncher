@@ -1,5 +1,5 @@
 'use strict';
-/* global LOCALE, state, api, el, svg, art, emuGames, hours, relative, play, emuInstall, emuInstallCore, EMU_INSTALLABLE, emuProgressText, setView, renderEmuView */
+/* global LOCALE, state, api, el, svg, art, emuGames, hours, relative, play, emuInstall, emuInstallCore, emuInstallFirmware, EMU_INSTALLABLE, emuProgressText, setView, renderEmuView */
 // Émulation en « Big Picture » (façon RetroBat / EmulationStation) :
 // plein écran, carrousel des consoles, puis liste des jeux avec une grande jaquette.
 // Tout se pilote à la manette (A choisir/jouer, B retour, Y favori, croix ou stick pour se déplacer),
@@ -188,10 +188,10 @@ const MUSIC = (() => {
 const BP = (() => {
   const COLORS = {
     nes: '#B4232A', snes: '#5C4FB8', n64: '#1E8A4C', gc: '#5A3EA6', wii: '#2E9AD0', wiiu: '#1595B8', switch: '#D2102A',
-    gb: '#7C8C3A', gbc: '#7A4FC0', gba: '#3F3AAE', nds: '#4E5866', ps1: '#6E7A8C', ps2: '#24398A', psp: '#3A3D44', md: '#1B3E96', sms: '#A82424',
+    ps3: '#1C2C5A', ps4: '#0A3C8E', gb: '#7C8C3A', gbc: '#7A4FC0', gba: '#3F3AAE', nds: '#4E5866', ps1: '#6E7A8C', ps2: '#24398A', psp: '#3A3D44', md: '#1B3E96', sms: '#A82424',
     recent: '#C98A2B', fav: '#C98A2B', manage: '#3A3F4B'
   };
-  const ORDER = ['nes', 'snes', 'n64', 'gc', 'wii', 'wiiu', 'switch', 'gb', 'gbc', 'gba', 'nds', 'ps1', 'ps2', 'psp', 'md', 'sms'];
+  const ORDER = ['nes', 'snes', 'n64', 'gc', 'wii', 'wiiu', 'switch', 'gb', 'gbc', 'gba', 'nds', 'ps1', 'ps2', 'ps3', 'ps4', 'psp', 'md', 'sms'];
   const s = { on: false, screen: 'systems', sys: 0, game: 0, sig: '', list: [] };
   let root = null;
 
@@ -455,6 +455,7 @@ const BP = (() => {
     if (!g || state.running.has(g.key) || state.launching[g.key]) return;
     if (g.canPlay) { SFX.play('launch'); MUSIC.stop(1.5); play(g).then(() => paint()); paint(); return; }
     SFX.play('select');
+    if (g.missingFirmware) return emuInstallFirmware(g.missingFirmware);
     if (g.missingCore) return emuInstallCore(g.missingCore).then(() => refresh());
     if (g.missingEmu && EMU_INSTALLABLE.has(g.missingEmu)) return emuInstall(g.missingEmu, g.missing.replace(/^Installer /, '')).then(() => refresh());
     exit(true);

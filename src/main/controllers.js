@@ -143,7 +143,18 @@ function retroarch(exe) {
   return changed;
 }
 
-const PREPARE = { duckstation, pcsx2, dolphin, retroarch };
+// ---------- RPCS3 (PS3) : joueur 1 sur la manette XInput n° 1, si aucune configuration n'existe encore ----------
+function rpcs3(exe) {
+  const dir = path.dirname(exe);
+  const files = [path.join(dir, 'config', 'input_configs', 'global', 'Default.yml'), path.join(dir, 'input_configs', 'global', 'Default.yml')];
+  if (files.some(exists)) return false; // déjà configuré (par le joueur ou par RPCS3) : on ne touche à rien
+  const file = exists(path.join(dir, 'config')) ? files[0] : files[1];
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'Player 1 Input:\n  Handler: XInput\n  Device: XInput Pad #1\n  Profile: Default\n');
+  return true;
+}
+
+const PREPARE = { duckstation, pcsx2, dolphin, retroarch, rpcs3 };
 
 // Appelé juste avant de lancer un jeu ; ne bloque jamais le lancement
 function prepare(emuId, exe) {
