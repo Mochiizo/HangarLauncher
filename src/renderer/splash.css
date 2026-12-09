@@ -1,7 +1,7 @@
 :root { --amber: #f5a632; --amber-hi: #f6c463; --text: #f2f1ee; --muted: #8f939c; }
 * { box-sizing: border-box; margin: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #07080b; color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
-/* La fenêtre se déplace en l'attrapant n'importe où */
+/* La fenêtre se déplace en l'attrapant n'importe où (sauf le bouton « Passer », placé au-dessus de tout) */
 body { -webkit-app-region: drag; }
 .splash { position: relative; width: 100%; height: 100%; overflow: hidden; }
 
@@ -17,14 +17,14 @@ body { -webkit-app-region: drag; }
 @keyframes breathe { 50% { opacity: .55; transform: translateX(-50%) scale(1.08); } }
 .ver { position: absolute; top: 16px; left: 20px; font-size: 11.5px; color: rgba(242,241,238,.55); text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 
-.skip { position: absolute; top: 14px; right: 16px; -webkit-app-region: no-drag; cursor: pointer;
+.skip { position: absolute; z-index: 5; top: 14px; right: 16px; -webkit-app-region: no-drag; cursor: pointer;
   font: 600 12.5px "Segoe UI", sans-serif; color: var(--text); padding: 7px 14px; border-radius: 999px;
   background: rgba(10,11,15,.45); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(6px); transition: background .2s, border-color .2s, opacity .2s; }
 .skip:hover { background: rgba(245,166,50,.22); border-color: rgba(245,166,50,.6); }
 .skip:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .skip:disabled { opacity: 0; pointer-events: none; }
 
-.center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 60px; transition: opacity .4s; }
+.center { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 60px; transition: opacity .4s; }
 .rocket { width: 140px; height: 140px; animation: float 2.4s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-8px); } }
 .brand { display: flex; flex-direction: column; align-items: center; }
