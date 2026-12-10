@@ -12,7 +12,13 @@ function notesOf(info) {
   const n = info?.releaseNotes;
   if (!n) return '';
   if (typeof n === 'string') return n;
-  if (Array.isArray(n)) return n.map((x) => x.note || '').filter(Boolean).join('<hr>');
+  // plusieurs versions (fullChangelog) : de la plus récente à la plus ancienne, chacune sous son numéro
+  if (Array.isArray(n)) {
+    const esc = (v) => String(v || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const list = n.filter((x) => x?.note);
+    if (list.length === 1) return list[0].note;
+    return list.map((x) => `<h2>Hangar ${esc(x.version)}</h2>${x.note}`).join('<hr>');
+  }
   return '';
 }
 
@@ -45,6 +51,8 @@ function setup(getWindow, beforeQuit) {
   ({ autoUpdater } = require('electron-updater'));
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  // Notes de toutes les versions entre celle installée et la nouvelle (pas seulement la dernière)
+  autoUpdater.fullChangelog = true;
 
   autoUpdater.on('checking-for-update', () => { if (state.status === 'idle' || state.status === 'error') emit({ status: 'checking', error: null }); });
   autoUpdater.on('update-not-available', () => emit({ status: 'idle', version: null }));

@@ -308,9 +308,9 @@ async function openWrapped(year = wrYear() || new Date().getFullYear()) {
 }
 
 // Accès : bandeau sur l'Accueil, bouton dans Statistiques, Ctrl+K
-// Bandeau de l'Accueil : du 20 décembre au 1er janvier inclus (retiré le 2 janvier)
+// Bandeau de l'Accueil : tout le mois de décembre et le 1er janvier (retiré le 2 janvier)
 function wrBannerVisible(now = new Date()) {
-  return (now.getMonth() === 11 && now.getDate() >= 20) || (now.getMonth() === 0 && now.getDate() < 2);
+  return now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() < 2);
 }
 function wrappedBanner() {
   const y = wrYear();
