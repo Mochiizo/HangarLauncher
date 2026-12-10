@@ -1118,7 +1118,7 @@ body.nv-open { overflow: hidden; }
 .emu-btns .pill { height: 38px; }
 
 /* ---- Ton année sur Hangar (rétrospective) ---- */
-.wr-banner { display: flex; align-items: center; gap: 22px; width: 100%; margin: 4px 0 26px; padding: 18px 22px; border: 0; border-radius: 20px; cursor: pointer; text-align: left; color: #fff;
+.wr-banner { flex: none; min-height: 96px; display: flex; align-items: center; gap: 24px; width: 100%; margin: 4px 0 26px; padding: 20px 24px 20px 28px; border: 0; border-radius: 20px; cursor: pointer; text-align: left; color: #fff;
   background: linear-gradient(110deg, #3b1d78 0%, #7c3aed 38%, #ec4899 72%, #f5a632 100%); box-shadow: 0 24px 60px -24px rgba(124,58,237,.8); position: relative; overflow: hidden; transition: transform .2s, box-shadow .2s; }
 .wr-banner::after { content: ''; position: absolute; inset: 0; background: radial-gradient(600px 120px at 85% 0%, rgba(255,255,255,.25), transparent 60%); pointer-events: none; }
 .wr-banner:hover { transform: translateY(-2px); box-shadow: 0 30px 70px -24px rgba(236,72,153,.8); }
