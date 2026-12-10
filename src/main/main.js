@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, protocol, clipboard } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const telemetry = require('./telemetry');
@@ -406,7 +406,7 @@ const MAIN_EN = {
   'Prochaines sorties…': 'Upcoming releases…', 'Tes amis…': 'Your friends…', 'Tes succès…': 'Your achievements…',
   "Préparation de l'interface…": 'Preparing the interface…', 'Prêt !': 'Ready!', 'Ouvrir Hangar': 'Open Hangar', 'Quitter': 'Quit',
   'Choisir une image': 'Choose an image', 'Images': 'Images', 'Choisir le jeu à ajouter': 'Choose the game to add', 'Jeux et raccourcis': 'Games and shortcuts',
-  'Hangar — Aperçu': 'Hangar — Preview', 'Choisir un dossier de ROMs': 'Choose a ROM folder', 'Où créer le dossier ROMs ?': 'Where should the ROMs folder be created?', 'Où se trouve {n} ?': 'Where is {n}?'
+  'Hangar — Aperçu': 'Hangar — Preview', 'Enregistrer ton année': 'Save your year', 'Choisir un dossier de ROMs': 'Choose a ROM folder', 'Où créer le dossier ROMs ?': 'Where should the ROMs folder be created?', 'Où se trouve {n} ?': 'Where is {n}?'
 };
 const tm = (fr) => (uiLang() === 'en' && MAIN_EN[fr]) || fr;
 
@@ -485,6 +485,29 @@ async function startWithSplash() {
   if (splash && !splash.isDestroyed()) splash.close();
 }
 
+async function renderWrappedCard(card) {
+  const w = new BrowserWindow({
+    show: false, width: 1080, height: 1350, useContentSize: true, frame: false, resizable: false,
+    webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false }
+  });
+  try {
+    w.webContents.setZoomFactor(1);
+    const ready = new Promise((resolve) => {
+      const done = () => resolve();
+      w.webContents.on('page-title-updated', (_e, title) => { if (title === 'ready') done(); });
+      setTimeout(done, 7000);
+    });
+    await w.loadFile(path.join(__dirname, '..', 'renderer', 'wrapped-card.html'), { hash: encodeURIComponent(JSON.stringify(card || {})) });
+    await ready;
+    await new Promise((r) => setTimeout(r, 150));
+    const img = await w.webContents.capturePage({ x: 0, y: 0, width: 1080, height: 1350 });
+    const s = img.getSize();
+    return s.width === 1080 ? img : img.resize({ width: 1080, height: 1350, quality: 'best' });
+  } finally {
+    w.destroy();
+  }
+}
+
 function createTray() {
   try {
     // icône simplifiée (toit + fusée), lisible en 16 px près de l'horloge
@@ -509,6 +532,21 @@ function registerIpc() {
     return { status: lib.status, games: lib.games.map((g) => ({ ...g, exes: undefined, installDir: undefined, favorite: !!fav[g.key] })) };
   });
   ipcMain.handle('online:get', () => telemetry.online());
+  // « Ton année sur Hangar » : la carte à partager est rendue en 1080 × 1350 dans une fenêtre invisible
+  ipcMain.handle('wrapped:share', async (_e, card, mode) => {
+    let png;
+    try { png = await renderWrappedCard(card); } catch { return { ok: false }; }
+    if (!png || png.isEmpty()) return { ok: false };
+    if (mode === 'copy') { clipboard.writeImage(png); return { ok: true }; }
+    const year = Number(card?.year) || new Date().getFullYear();
+    const r = await dialog.showSaveDialog(win, {
+      title: tm('Enregistrer ton année'), defaultPath: path.join(app.getPath('pictures'), `Hangar-${year}.png`),
+      filters: [{ name: 'PNG', extensions: ['png'] }]
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    await fs.promises.writeFile(r.filePath, png.toPNG());
+    return { ok: true, path: r.filePath };
+  });
   ipcMain.handle('feedback:send', (_e, f) => {
     const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
     return telemetry.feedback({

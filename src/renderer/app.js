@@ -1199,6 +1199,9 @@ function renderHome() {
   nodes.push(el('header', { class: 'home-head' },
     el('h1', {}, greeting()),
     el('p', { class: 'muted' }, sub)));
+  // Décembre et janvier : la rétrospective de l'année (wrapped.js)
+  const wrBanner = typeof wrappedBanner === 'function' ? wrappedBanner() : null;
+  if (wrBanner) nodes.push(wrBanner);
 
   // Reprendre
   const feat = recent.find((g) => g.installed) || recent[0] || state.games[0];
@@ -1812,7 +1815,7 @@ function buildStatsView(s) {
   ui.heat = statsHeat(s);
   ui.lib = statsLibrary();
   ui.root = [
-    el('div', { class: 'sv-head' }, el('div', {}, ui.kicker, el('h1', {}, t('Statistiques'))), ui.seg),
+    el('div', { class: 'sv-head' }, el('div', {}, ui.kicker, el('h1', {}, t('Statistiques'))), el('div', { class: 'sv-head-r' }, wrYear() ? el('button', { type: 'button', class: 'wr-mini', onclick: () => openWrapped(wrYear()) }, t('Ton année {y}', { y: wrYear() })) : null, ui.seg)),
     el('section', { class: 'sv-kpis' }, Object.values(ui.k).map((x) => x.box)),
     ui.empty, ...ui.data, ui.heat, ui.lib
   ];
@@ -2146,6 +2149,7 @@ const QK_ACTIONS = () => [
   { label: 'Bibliothèque', hint: 'Va dans l’onglet Bibliothèque', icon: '📚', words: 'library bibliotheque jeux', run: () => setView('library') },
   { label: 'Statistiques', hint: 'Va dans l’onglet Statistiques', icon: '📊', words: 'stats statistics statistiques', run: () => setView('stats') },
   { label: 'Nouvelle collection', hint: 'Range tes jeux comme tu veux', icon: '📁', words: 'collection new nouvelle creer', run: () => { setView('library'); editCollection(); } },
+  ...(wrYear() ? [{ label: t('Ton année {y}', { y: wrYear() }), hint: 'Ta rétrospective de l’année sur Hangar', icon: '✨', words: 'wrapped annee year recap retrospective bilan', run: () => openWrapped(wrYear()) }] : []),
   { label: 'Ajouter un jeu', hint: 'Ajoute un jeu installé sans launcher', icon: '➕', words: 'add ajouter jeu', run: () => { setView('library'); addGame(); } },
   { label: 'Actualiser la bibliothèque', hint: 'Cherche les nouveaux jeux installés', icon: '🔄', words: 'refresh actualiser recharger', run: () => load(true) },
   { label: 'Donner mon avis', hint: 'Ouvre le formulaire', icon: '💬', words: 'feedback avis bug idee', run: () => openFeedback() },

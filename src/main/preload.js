@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   online: () => ipcRenderer.invoke('online:get'),
   sendFeedback: (f) => ipcRenderer.invoke('feedback:send', f),
   history: () => ipcRenderer.invoke('history:get'),
+  wrappedShare: (card, mode) => ipcRenderer.invoke('wrapped:share', card, mode),
   statsAchievements: (keys, since) => ipcRenderer.invoke('stats:achievements', keys, since),
   news: (appid) => ipcRenderer.invoke('news:get', appid),
   toggleFavorite: (key) => ipcRenderer.invoke('favorite:toggle', key),
