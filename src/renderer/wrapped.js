@@ -308,9 +308,13 @@ async function openWrapped(year = wrYear() || new Date().getFullYear()) {
 }
 
 // Accès : bandeau sur l'Accueil, bouton dans Statistiques, Ctrl+K
+// Bandeau de l'Accueil : du 20 décembre au 1er janvier inclus (retiré le 2 janvier)
+function wrBannerVisible(now = new Date()) {
+  return (now.getMonth() === 11 && now.getDate() >= 20) || (now.getMonth() === 0 && now.getDate() < 2);
+}
 function wrappedBanner() {
   const y = wrYear();
-  if (!y) return null;
+  if (!y || !wrBannerVisible()) return null;
   return el('button', { type: 'button', class: 'wr-banner', onclick: () => openWrapped(y) },
     el('span', { class: 'wr-banner-y', 'aria-hidden': 'true' }, String(y)),
     el('span', { class: 'wr-banner-t' }, el('b', {}, t('Ton année {y} sur Hangar est prête', { y })), el('span', {}, t('Tes jeux, tes heures, tes records : ta rétrospective rien qu’à toi.'))),
