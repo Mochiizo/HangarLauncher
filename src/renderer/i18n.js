@@ -12,7 +12,7 @@ const EN = {
   // ---- Barre du haut, navigation ----
   'Aperçu': 'Preview', 'Sections': 'Sections', 'Accueil': 'Home', 'Bibliothèque': 'Library', 'Statistiques': 'Statistics',
   'Donner mon avis sur Hangar': 'Give feedback on Hangar', 'Donner mon avis': 'Give feedback',
-  'Soutenir Hangar sur Ko-fi': 'Support Hangar on Ko-fi', 'Soutenir Hangar': 'Support Hangar',
+  'Soutenir Hangar sur Ko-fi': 'Support Hangar on Ko-fi', 'Soutenir Hangar': 'Support Hangar', 'Ouvre la page Ko-fi de Hangar': 'Opens Hangar’s Ko-fi page',
   'Actualiser la bibliothèque': 'Refresh library', 'Actualiser': 'Refresh', 'Réglages': 'Settings',
   'Fenêtre': 'Window', 'Réduire': 'Minimize', 'Agrandir': 'Maximize', 'Fermer': 'Close',
   '{n} jeux · {i} installés': '{n} games · {i} installed',

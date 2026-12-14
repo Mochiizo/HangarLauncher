@@ -1243,3 +1243,17 @@ body.nv-open { overflow: hidden; }
 .wr-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .wr-actions .pill { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
 @media (prefers-reduced-motion: reduce) { .wrapped *, .wrapped { animation: none !important; transition: none !important; } .wr-prog.on i { width: 100%; } }
+
+/* Barre du haut sur une fenêtre étroite : les boutons de la fenêtre restent toujours visibles,
+   le reste se compacte par étapes */
+.brand { min-width: 0; }
+.tabs { min-width: 0; }
+.topbar-right, .win-controls { flex: none; }
+.online-pill::after { content: attr(data-n); display: none; }
+@media (max-width: 1660px) { #count { display: none; } }
+@media (max-width: 1540px) { #online-n { display: none; } .online-pill { padding: 0 10px; } .online-pill::after { display: inline; } }
+@media (max-width: 1240px) { .brand-name { display: none; } .tabs { margin-left: 6px; } .tab { padding: 0 12px; } .topbar-right { gap: 8px; } }
+@media (max-width: 1540px) { .qk-open { width: 44px; padding: 0; justify-content: center; } .qk-open-label, .qk-keys { display: none; } }
+/* Avis et Ko-fi restent accessibles avec Ctrl + K */
+@media (max-width: 1140px) { #feedback-btn, .support-btn { display: none; } .tab { padding: 0 10px; font-size: 13px; } .app-update { padding: 0 12px; } }
+@media (max-width: 980px) { .tabs { margin-left: 2px; } .tab { padding: 0 8px; font-size: 12.5px; } .topbar-right { gap: 6px; } }

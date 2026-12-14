@@ -911,6 +911,7 @@ async function refreshOnline() {
   const pill = $('#online-pill');
   if (!pill) return;
   pill.hidden = !n;
+  if (n) $('#online-pill').dataset.n = nf.format(n);
   if (n) $('#online-n').textContent = n > 1 ? t('{n} joueurs en ligne', { n: nf.format(n) }) : t('{n} joueur en ligne', { n: nf.format(n) });
 }
 refreshOnline();
@@ -2153,6 +2154,7 @@ const QK_ACTIONS = () => [
   { label: 'Ajouter un jeu', hint: 'Ajoute un jeu installé sans launcher', icon: '➕', words: 'add ajouter jeu', run: () => { setView('library'); addGame(); } },
   { label: 'Actualiser la bibliothèque', hint: 'Cherche les nouveaux jeux installés', icon: '🔄', words: 'refresh actualiser recharger', run: () => load(true) },
   { label: 'Donner mon avis', hint: 'Ouvre le formulaire', icon: '💬', words: 'feedback avis bug idee', run: () => openFeedback() },
+  { label: 'Soutenir Hangar', hint: 'Ouvre la page Ko-fi de Hangar', icon: '💛', words: 'kofi ko-fi soutenir support don donate', run: () => window.open('https://ko-fi.com/hangarlauncher') },
   { label: 'Réglages', hint: 'Ouvre les réglages de Hangar', icon: '⚙️', words: 'settings reglages parametres options', run: () => openSettings() },
 ];
 
