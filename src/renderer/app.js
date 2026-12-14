@@ -2357,15 +2357,17 @@ $('#search').addEventListener('input', (e) => { state.query = e.target.value; re
 const UPD_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 const RESTART_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 let lastUpdErr = null;
+// Libellé long, et une version courte affichée quand la fenêtre est étroite
+const updLabel = (long, short) => [el('span', { class: 'upd-long' }, long), el('span', { class: 'upd-short' }, short)];
 function renderAppUpdate(u) {
   const b = $('#app-update');
   if (!b || !u) return;
   b.hidden = !['available', 'downloading', 'ready'].includes(u.status);
   b.className = 'app-update ' + u.status;
   b.style.setProperty('--p', `${u.percent || 0}%`);
-  if (u.status === 'available') { b.replaceChildren(svg(UPD_ICON), `Mise à jour ${u.version}`); b.title = `Hangar ${u.version} est disponible : clique pour la télécharger`; }
-  else if (u.status === 'downloading') { b.replaceChildren(el('span', { class: 'ring', 'aria-hidden': 'true' }), `Téléchargement ${u.percent || 0} %`); b.title = 'Téléchargement de la mise à jour'; }
-  else if (u.status === 'ready') { b.replaceChildren(svg(RESTART_ICON), 'Redémarrer et installer'); b.title = `Hangar ${u.version} est prêt : redémarre pour l'installer`; }
+  if (u.status === 'available') { b.replaceChildren(svg(UPD_ICON), ...updLabel(`Mise à jour ${u.version}`, 'Mise à jour')); b.title = `Hangar ${u.version} est disponible : clique pour la télécharger`; }
+  else if (u.status === 'downloading') { b.replaceChildren(el('span', { class: 'ring', 'aria-hidden': 'true' }), ...updLabel(`Téléchargement ${u.percent || 0} %`, `${u.percent || 0} %`)); b.title = 'Téléchargement de la mise à jour'; }
+  else if (u.status === 'ready') { b.replaceChildren(svg(RESTART_ICON), ...updLabel('Redémarrer et installer', 'Redémarrer')); b.title = `Hangar ${u.version} est prêt : redémarre pour l'installer`; }
   if (u.failed && u.error && u.error !== lastUpdErr) {
     toast(/sha512|checksum/i.test(u.error)
       ? 'La mise à jour téléchargée est invalide (fichiers de la release incohérents). Réessaie plus tard.'

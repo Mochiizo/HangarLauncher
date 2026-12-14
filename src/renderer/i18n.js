@@ -186,7 +186,7 @@ const EN = {
 
   // ---- Mise à jour de Hangar ----
   'Mise à jour {v}': 'Update {v}', 'Hangar {v} est disponible : clique pour la télécharger': 'Hangar {v} is available: click to download it',
-  'Téléchargement {p} %': 'Downloading {p}%', 'Téléchargement de la mise à jour': 'Downloading the update', 'Redémarrer et installer': 'Restart and install',
+  'Téléchargement {p} %': 'Downloading {p}%', 'Téléchargement de la mise à jour': 'Downloading the update', 'Redémarrer et installer': 'Restart and install', 'Mise à jour': 'Update', 'Redémarrer': 'Restart',
   'Hangar {v} est prêt : redémarre pour l\'installer': 'Hangar {v} is ready: restart to install it',
   'La mise à jour téléchargée est invalide (fichiers de la release incohérents). Réessaie plus tard.': 'The downloaded update is invalid (inconsistent release files). Try again later.',
   'La mise à jour n\'a pas pu être téléchargée : {e}': 'The update couldn\'t be downloaded: {e}',

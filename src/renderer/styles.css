@@ -963,7 +963,7 @@ body.nv-open { overflow: hidden; }
 .qk-open-label { min-width: 70px; text-align: left; }
 .qk-keys { display: inline-flex; gap: 3px; }
 .qk-open kbd, .quick kbd { font: 600 11px Inter, sans-serif; color: var(--text-2); border: 1px solid rgba(255,255,255,.16); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; background: rgba(255,255,255,.05); line-height: 1.5; }
-@media (max-width: 1320px) { .qk-open { width: 44px; padding: 0; justify-content: center; } .qk-open-label, .qk-keys { display: none; } }
+@media (max-width: 1320px) { .qk-open-label { display: none; } }
 
 .quick { width: min(680px, calc(100vw - 48px)); max-height: min(620px, calc(100vh - 120px)); margin: 11vh auto auto; padding: 0; border-radius: 20px; border: 1px solid rgba(255,255,255,.13); background: rgba(18,20,27,.95); backdrop-filter: blur(30px); color: var(--text); box-shadow: 0 40px 120px -20px rgba(0,0,0,.9); overflow: hidden; display: none; flex-direction: column; }
 .quick[open] { display: flex; animation: qk-in .16s ease-out; }
@@ -1250,10 +1250,17 @@ body.nv-open { overflow: hidden; }
 .tabs { min-width: 0; }
 .topbar-right, .win-controls { flex: none; }
 .online-pill::after { content: attr(data-n); display: none; }
-@media (max-width: 1660px) { #count { display: none; } }
-@media (max-width: 1540px) { #online-n { display: none; } .online-pill { padding: 0 10px; } .online-pill::after { display: inline; } }
-@media (max-width: 1240px) { .brand-name { display: none; } .tabs { margin-left: 6px; } .tab { padding: 0 12px; } .topbar-right { gap: 8px; } }
-@media (max-width: 1540px) { .qk-open { width: 44px; padding: 0; justify-content: center; } .qk-open-label, .qk-keys { display: none; } }
-/* Avis et Ko-fi restent accessibles avec Ctrl + K */
-@media (max-width: 1140px) { #feedback-btn, .support-btn { display: none; } .tab { padding: 0 10px; font-size: 13px; } .app-update { padding: 0 12px; } }
-@media (max-width: 980px) { .tabs { margin-left: 2px; } .tab { padding: 0 8px; font-size: 12.5px; } .topbar-right { gap: 6px; } }
+@media (max-width: 1720px) { #count { display: none; } }
+@media (max-width: 1420px) { .brand-name { display: none; } .tabs { margin-left: 6px; } .tab { padding: 0 12px; } .topbar-right { gap: 8px; } }
+@media (max-width: 1580px) { .qk-open-label { display: none; } .qk-open { padding: 0 8px 0 12px; gap: 8px; } }
+/* Avis, Ko-fi et Actualiser restent accessibles avec Ctrl + K */
+@media (max-width: 1260px) { #feedback-btn, .support-btn { display: none; } }
+@media (max-width: 1140px) { .tab { padding: 0 10px; font-size: 13px; } .app-update { padding: 0 12px; } }
+@media (max-width: 980px) { .tabs { margin-left: 2px; } .tab { padding: 0 7px; font-size: 12.5px; } .topbar-right { gap: 6px; } }
+@media (max-width: 1080px) { #refresh { display: none; } .online-pill { padding: 0 10px; font-size: 12px; gap: 7px; } .qk-open { padding: 0 6px 0 10px; gap: 6px; } }
+/* Bouton de mise à jour : libellé court quand la fenêtre est étroite */
+.app-update .upd-short { display: none; }
+@media (max-width: 1580px) { .app-update .upd-long { display: none; } .app-update .upd-short { display: inline; } }
+@media (max-width: 1120px) { .app-update:not(.downloading) { width: 40px; padding: 0; justify-content: center; } .app-update:not(.downloading) .upd-short { display: none; } }
+@media (max-width: 960px) { .topbar { padding-left: 14px; gap: 8px; } .win-btn { width: 42px; } }
+@media (max-width: 1000px) { .app-update.downloading { padding: 0 10px; } .app-update.downloading .ring { display: none; } }
